@@ -5,6 +5,7 @@ from planet_wars import issue_order
 
 def attack_weakest_enemy_planet(state):
     """Send fleets from multiple planets to attack weakest enemy planets."""
+    #attack planet's that are Not already being targeted
     my_planets = sorted(state.my_planets(), key=lambda p: p.num_ships, reverse=True)
     
     if not my_planets:
@@ -24,7 +25,7 @@ def attack_weakest_enemy_planet(state):
             d = state.distance(src.ID, dst.ID)
             required = dst.num_ships + dst.growth_rate * d + 1
             # keep some ships at home
-            if src.num_ships > required + 15:
+            if src.num_ships > required + 8:
                 return issue_order(state, src.ID, dst.ID, int(required))
     return False
 
@@ -55,7 +56,12 @@ def spread_to_weakest_neutral_planet(state):
 
 def defend_planet(state):
     """Defend planets under attack by sending precise reinforcements."""
-    # old code:
+    #What I changed/added onto:
+    """ETA based defense/awareness:
+    1. Look at the earliest arriving enemy fleet
+    2. Project the future ships/fleets (growth + friendly(ours) - enemy)
+    3. If projected ships <0, calculate deficit and send reinforcements from nearest planet
+    """
     my_planet_ids = {p.ID: p for p in state.my_planets()}
 
     # Calculate net strength for each planet (considering incoming fleets)
@@ -89,21 +95,20 @@ def defend_planet(state):
         #projected ships on arrival
         projected_ships = planet.num_ships + friendly_eta - enemy_eta + planet.growth_rate * eta
 
-        #
+        # If we would lose the planet
         if projected_ships < 0:
             deficit = int(-projected_ships) + 5  # Buffer
 
             # Find nearest helper planet
             helpers = [p for p in state.my_planets() 
-                      if p.ID != planet_id and p.num_ships > deficit + 10]
+                      if p.ID != planet_id and p.num_ships > deficit + 1]
+            
             if helpers:
                 helpers.sort(key=lambda p: state.distance(p.ID, planet_id))
                 helper = helpers[0]
-                issue_order(state, helper.ID, planet_id, deficit)
-                made_order = True
-                break # Stop after first reinforcement
+                return issue_order(state, helper.ID, planet_id, deficit)
 
-    return made_order
+    return False
 
 
 def attack_strategic_planet(state):
@@ -240,11 +245,14 @@ def aggressive_attack(state):
     
     return made_order
 
+#what I mainly added
 def redistribute_ships(state):
     """Redistribute ships from strong planets to weak planets."""
+    #this prevents idle turns.
     my_planets = state.my_planets()
     enemy_planets = state.enemy_planets()
 
+    # if less than 2 planets, nothing to redistribute
     if len(my_planets) < 2 or not enemy_planets:
         return False
     

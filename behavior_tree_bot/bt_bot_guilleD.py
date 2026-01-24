@@ -31,6 +31,7 @@ def setup_behavior_tree():
     defense_sequence = Sequence(name='Active Defense')
     #defend most threatened planet
     #most of this is similar to the previous version, just organized differently
+    #uses the new ETA based defense from behaviors_guille.py
     defense_sequence.child_nodes = [
         Check(if_under_attack),
         Action(defend_planet)
@@ -41,7 +42,7 @@ def setup_behavior_tree():
     spread_action = Selector(name='Spread Action Selector')
     spread_action.child_nodes = [
         Action(spread_strategically),
-        Action(spread_to_weakest_neutral_planet)
+        Action(spread_to_weakest_neutral_planet) 
     ]
     #spread sequence
     spread_sequence.child_nodes = [
@@ -58,9 +59,9 @@ def setup_behavior_tree():
         Action(attack_weakest_enemy_planet)
     ]
     attack_sequence.child_nodes = [
-        Check(if_enemy_planets_available),
+        Check(if_enemy_planets_available), # only attack if there are enemies
         #Check(have_enough_ships_to_attack), commented out, let the behavior decide
-        attack_action
+        attack_action #let behavior decide if safe to attack
     ]
     
     # Priority 4: Balance our forces
@@ -69,6 +70,8 @@ def setup_behavior_tree():
         Check(have_weak_planets), 
         Action(reinforce_weak_planet)]
     
+    # Priority 5: Fallback actions when nothing else to do
+    #basically, we move fleets forward so we don't ever waste a turn
     fallback_sequence = Sequence(name='Fallback Actions')
     fallback_sequence.child_nodes = [
         Action(redistribute_ships), #NEW
@@ -79,7 +82,8 @@ def setup_behavior_tree():
         defense_sequence,
         spread_sequence,
         attack_sequence,
-        balance_sequence
+        balance_sequence,
+        fallback_sequence,
     ]
 
     logging.info('\n' + root.tree_to_string())
