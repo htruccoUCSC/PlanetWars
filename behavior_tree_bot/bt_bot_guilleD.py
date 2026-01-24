@@ -13,7 +13,7 @@ parentdir = os.path.dirname(currentdir)
 sys.path.append(parentdir)
 
 from behavior_tree_bot.behaviors_guille import *
-from behavior_tree_bot.checks import *
+from behavior_tree_bot.checks_guilleD import *
 from behavior_tree_bot.bt_nodes import Selector, Sequence, Action, Check
 
 from planet_wars import PlanetWars, finish_turn
