@@ -23,7 +23,7 @@ def have_enough_ships_to_attack(state):
     """Check if we have enought shipt to try and attack."""
     my_total = sum(planet.num_ships for planet in state.my_planets())
     enemy_total = sum(planet.num_ships for planet in state.enemy_planets())
-    return my_total > enemy_total * 1.5
+    return my_total > enemy_total * 1.05#changed from 1.5 to 1.05 to be more aggressive/balanced
 
 
 def if_winning(state):
@@ -55,3 +55,7 @@ def have_weak_planets(state):
 def if_enemy_planets_available(state):
     """Check if there are enemy planets to attack."""
     return any(state.enemy_planets())
+
+def not_too_many_fleets_sent(state, limit=3):
+    """Avoid spamming, and sending too many fleets."""
+    return len(state.my_fleets()) < limit

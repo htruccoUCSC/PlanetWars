@@ -46,6 +46,7 @@ def setup_behavior_tree():
     #spread sequence
     spread_sequence.child_nodes = [
         Check(if_neutral_planet_available),
+        Check(not_too_many_fleets_sent), # added this check to avoid overcommitting
         spread_action
     ]
     
@@ -58,7 +59,7 @@ def setup_behavior_tree():
     ]
     attack_sequence.child_nodes = [
         Check(if_enemy_planets_available),
-        Check(have_enough_ships_to_attack),
+        #Check(have_enough_ships_to_attack), commented out, let the behavior decide
         attack_action
     ]
     
@@ -67,6 +68,11 @@ def setup_behavior_tree():
     balance_sequence.child_nodes = [
         Check(have_weak_planets), 
         Action(reinforce_weak_planet)]
+    
+    fallback_sequence = Sequence(name='Fallback Actions')
+    fallback_sequence.child_nodes = [
+        Action(redistribute_ships), #NEW
+    ]
     
     # Assemble tree - simpler is better, focus on essentials
     root.child_nodes = [

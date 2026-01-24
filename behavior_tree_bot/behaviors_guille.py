@@ -240,3 +240,30 @@ def aggressive_attack(state):
     
     return made_order
 
+def redistribute_ships(state):
+    """Redistribute ships from strong planets to weak planets."""
+    my_planets = state.my_planets()
+    enemy_planets = state.enemy_planets()
+
+    if len(my_planets) < 2 or not enemy_planets:
+        return False
+    
+    def dist_to_enemy(p):
+        return min(state.distance(p.ID, e.ID) for e in enemy_planets)
+    
+    # planets closer to enemies
+    frontline = min(my_planets, key=dist_to_enemy)
+
+    # planets farther from enemies
+    rearline = sorted(my_planets, key=dist_to_enemy, reverse=True)
+
+    for rear in rearline[:3]:  # consider top 3 rearline planets
+        if rear.ID == frontline.ID:
+            continue
+        #keep some ships for defense
+        if rear.num_ships > 20:
+            send_ships = max(1, (rear.num_ships - 20) //2)
+            issue_order(state, rear.ID, frontline.ID, send_ships)
+            return True  # one redistribution per turn
+    return False
+
