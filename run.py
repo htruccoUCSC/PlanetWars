@@ -54,15 +54,19 @@ def test(bot, opponent_bot, map_num):
 
 if __name__ == '__main__':
     path =  os.getcwd()
-    opponents = ['opponent_bots/easy_bot.py',
-                 'opponent_bots/spread_bot.py',
-                 'opponent_bots/aggressive_bot.py',
-                 'opponent_bots/defensive_bot.py',
-                 'opponent_bots/production_bot.py']
+    opponents = [
+                #testing against eachother bots
+                'behavior_tree_bot/bt_bot.py',
+                #'opponent_bots/easy_bot.py',
+                #'opponent_bots/spread_bot.py',
+                #'opponent_bots/aggressive_bot.py',
+                #'opponent_bots/defensive_bot.py',
+                #'opponent_bots/production_bot.py'
+                ]
 
     maps = [71, 13, 24, 56, 7]
 
-    my_bot = 'behavior_tree_bot/bt_bot.py'
+    my_bot = 'behavior_tree_bot/bt_bot_guilleD.py'
     show = len(sys.argv) < 2 or sys.argv[1] == "show"
     for opponent, map in zip(opponents, maps):
         # use this command if you want to observe the bots

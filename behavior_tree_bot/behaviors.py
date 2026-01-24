@@ -6,102 +6,100 @@ from planet_wars import issue_order
 def attack_weakest_enemy_planet(state):
     """Send fleets from multiple planets to attack weakest enemy planets."""
     my_planets = sorted(state.my_planets(), key=lambda p: p.num_ships, reverse=True)
-    
-    if not my_planets:
-        return False
-    
-    #avoid targeting planets already being attacked
-    targeted = {f.destination_planet for f in state.my_fleets()}
-    enemies = [p for p in state.enemy_planets() if p.ID not in targeted]
-    if not enemies:
+    enemy_planets = [
+        p for p in state.enemy_planets()
+        if not any(f.destination_planet == p.ID for f in state.my_fleets())
+    ]
+
+    if not my_planets or not enemy_planets:
         return False
 
-    enemies.sort(key=lambda p: p.num_ships)  # weakest first
+    enemy_planets.sort(key=lambda p: p.num_ships)
+    made_order = False
 
-    # Try top 5 sources to keep it fast
-    for src in my_planets[:5]:
-        for dst in enemies[:10]:
-            d = state.distance(src.ID, dst.ID)
-            required = dst.num_ships + dst.growth_rate * d + 1
-            # keep some ships at home
-            if src.num_ships > required + 15:
-                return issue_order(state, src.ID, dst.ID, int(required))
-    return False
+    for my_planet in my_planets:
+        for enemy_planet in enemy_planets:
+            distance = state.distance(my_planet.ID, enemy_planet.ID)
+            # Account for growth during travel
+            required = enemy_planet.num_ships + distance * enemy_planet.growth_rate + 1
 
+            if my_planet.num_ships > required + 10:  # Keep some for defense
+                issue_order(state, my_planet.ID, enemy_planet.ID, int(required))
+                my_planet = my_planet._replace(
+                    num_ships=my_planet.num_ships - required
+                )
+                made_order = True
+                break
+
+    return made_order
 
 
 def spread_to_weakest_neutral_planet(state):
     """Spread to neutral planets from multiple sources."""
     my_planets = sorted(state.my_planets(), key=lambda p: p.num_ships, reverse=True)
-     
-    if not my_planets:
-        return False
-    
-    targeted = {f.destination_planet for f in state.my_fleets()}
-    neutral_planets = [p for p in state.neutral_planets() if p.ID not in targeted]
-    if not neutral_planets:
+    neutral_planets = [
+        p for p in state.neutral_planets()
+        if not any(f.destination_planet == p.ID for f in state.my_fleets())
+    ]
+
+    if not my_planets or not neutral_planets:
         return False
 
     neutral_planets.sort(key=lambda p: p.num_ships)
+    made_order = False
 
-    for my_planet in my_planets[:5]:
-        for neutral_planet in neutral_planets[:10]:
+    for my_planet in my_planets:
+        for neutral_planet in neutral_planets:
             required = neutral_planet.num_ships + 1
-            if my_planet.num_ships > required + 5:
-                return issue_order(state, my_planet.ID, neutral_planet.ID, required)
 
-    return False
+            if my_planet.num_ships > required + 5:
+                issue_order(state, my_planet.ID, neutral_planet.ID, required)
+                my_planet = my_planet._replace(
+                    num_ships=my_planet.num_ships - required
+                )
+                made_order = True
+                break
+
+    return made_order
 
 
 def defend_planet(state):
     """Defend planets under attack by sending precise reinforcements."""
-    # old code:
     my_planet_ids = {p.ID: p for p in state.my_planets()}
 
     # Calculate net strength for each planet (considering incoming fleets)
     under_threat = {}
     for fleet in state.enemy_fleets():
         if fleet.destination_planet in my_planet_ids:
-            under_threat.setdefault(fleet.destination_planet, []).append(fleet)
+            if fleet.destination_planet not in under_threat:
+                under_threat[fleet.destination_planet] = 0
+            under_threat[fleet.destination_planet] += fleet.num_ships
+
+    # Also add our incoming support
+    for fleet in state.my_fleets():
+        if fleet.destination_planet in my_planet_ids:
+            if fleet.destination_planet not in under_threat:
+                under_threat[fleet.destination_planet] = 0
+            under_threat[fleet.destination_planet] -= fleet.num_ships
 
     if not under_threat:
         return False
-    
-    # Also add our incoming support
-    friendly_incoming = {}
-    for fleet in state.my_fleets():
-        if fleet.destination_planet in my_planet_ids:
-            friendly_incoming.setdefault(fleet.destination_planet, []).append(fleet)
-    
+
     made_order = False
-    
-    for planet_id, enemy_fleets in under_threat.items():
+    for planet_id, enemy_incoming in under_threat.items():
         planet = my_planet_ids[planet_id]
+        deficit = enemy_incoming - planet.num_ships
 
-        #addind this, to account for earliest enemy arrival
-        eta = min(fleet.turns_remaining for fleet in enemy_fleets)
-        
-        # Ships arriving by the time
-        enemy_eta = sum(fleet.num_ships for fleet in enemy_fleets if fleet.turns_remaining <= eta)
-        friendly_eta = sum(fleet.num_ships for fleet in friendly_incoming.get(planet_id, [])
-                           if fleet.turns_remaining <= eta)
-        
-        #projected ships on arrival
-        projected_ships = planet.num_ships + friendly_eta - enemy_eta + planet.growth_rate * eta
-
-        #
-        if projected_ships < 0:
-            deficit = int(-projected_ships) + 5  # Buffer
-
-            # Find nearest helper planet
-            helpers = [p for p in state.my_planets() 
-                      if p.ID != planet_id and p.num_ships > deficit + 10]
+        if deficit > 0:
+            helpers = [
+                p for p in state.my_planets()
+                if p.ID != planet_id and p.num_ships > deficit + 10
+            ]
             if helpers:
                 helpers.sort(key=lambda p: state.distance(p.ID, planet_id))
                 helper = helpers[0]
-                issue_order(state, helper.ID, planet_id, deficit)
+                issue_order(state, helper.ID, planet_id, int(deficit + 5))
                 made_order = True
-                break # Stop after first reinforcement
 
     return made_order
 
@@ -109,62 +107,74 @@ def defend_planet(state):
 def attack_strategic_planet(state):
     """Attack valuable enemy planets (high growth, reachable)."""
     my_planets = [p for p in state.my_planets() if p.num_ships > 20]
-    enemy_planets = [p for p in state.enemy_planets()
-                     if not any(f.destination_planet == p.ID for f in state.my_fleets())]
-    
+    enemy_planets = [
+        p for p in state.enemy_planets()
+        if not any(f.destination_planet == p.ID for f in state.my_fleets())
+    ]
+
     if not my_planets or not enemy_planets:
         return False
-    
-    # Score targets by growth_rate / (ships + distance)
+
     made_order = False
     for my_planet in my_planets:
         best_target = None
         best_score = 0
-        
+
         for enemy in enemy_planets:
             distance = state.distance(my_planet.ID, enemy.ID)
             score = enemy.growth_rate / (enemy.num_ships + distance + 1)
             if score > best_score:
                 best_score = score
                 best_target = enemy
-        
+
         if best_target:
             distance = state.distance(my_planet.ID, best_target.ID)
-            required = best_target.num_ships + distance * best_target.growth_rate + 1
-            
+            required = (
+                best_target.num_ships
+                + distance * best_target.growth_rate
+                + 1
+            )
+
             if my_planet.num_ships > required + 10:
-                issue_order(state, my_planet.ID, best_target.ID, int(required))
+                issue_order(
+                    state, my_planet.ID, best_target.ID, int(required)
+                )
                 made_order = True
                 break
-    
+
     return made_order
 
 
 def spread_strategically(state):
     """Capture high-value neutral planets."""
     my_planets = sorted(state.my_planets(), key=lambda p: p.num_ships, reverse=True)
-    neutral_planets = [p for p in state.neutral_planets()
-                       if not any(f.destination_planet == p.ID for f in state.my_fleets())]
-    
+    neutral_planets = [
+        p for p in state.neutral_planets()
+        if not any(f.destination_planet == p.ID for f in state.my_fleets())
+    ]
+
     if not my_planets or not neutral_planets:
         return False
-    
-    # Prioritize by growth_rate / (num_ships + 1)
-    neutral_planets.sort(key=lambda p: p.growth_rate / (p.num_ships + 1), reverse=True)
-    
+
+    neutral_planets.sort(
+        key=lambda p: p.growth_rate / (p.num_ships + 1), reverse=True
+    )
     made_order = False
+
     for my_planet in my_planets:
         for neutral in neutral_planets:
             required = neutral.num_ships + 1
-            
+
             if my_planet.num_ships > required + 10:
                 issue_order(state, my_planet.ID, neutral.ID, required)
-                my_planet = my_planet._replace(num_ships=my_planet.num_ships - required)
+                my_planet = my_planet._replace(
+                    num_ships=my_planet.num_ships - required
+                )
                 made_order = True
                 break
         if made_order:
             break
-    
+
     return made_order
 
 
@@ -173,70 +183,75 @@ def reinforce_weak_planet(state):
     my_planets = state.my_planets()
     if len(my_planets) < 2:
         return False
-    
-    #this dictionary will hold incoming ships to my planets
-    inc_my_planets = {}
-    for fleet in state.my_fleets():
-        inc_my_planets[fleet.destination_planet] = inc_my_planets.get(fleet.destination_planet, 0) + fleet.num_ships
-    
-    #this dictionary will hold incoming enemy ships to my planets
-    inc_enemy = {}
-    for fleet in state.enemy_fleets():
-        inc_enemy[fleet.destination_planet] = inc_enemy.get(fleet.destination_planet, 0) + fleet.num_ships
-    
+
     def strength(p):
-        return p.num_ships + inc_my_planets.get(p.ID, 0) - inc_enemy.get(p.ID, 0)
-    
-    strengths = [(p, strength(p)) for p in my_planets]
-    avg = sum(s for (_, s) in strengths) / len(strengths)
-    
-    weak = [(p, s) for (p, s) in strengths if s < avg]
-    strong = [(p, s) for (p, s) in strengths if s > avg + 15]
+        return (
+            p.num_ships
+            + sum(
+                f.num_ships for f in state.my_fleets()
+                if f.destination_planet == p.ID
+            )
+            - sum(
+                f.num_ships for f in state.enemy_fleets()
+                if f.destination_planet == p.ID
+            )
+        )
+
+    avg = sum(strength(p) for p in my_planets) / len(my_planets)
+    weak = [p for p in my_planets if strength(p) < avg]
+    strong = [p for p in my_planets if strength(p) > avg + 10]
 
     if not weak or not strong:
         return False
 
-    weak.sort(key=lambda x: x[1])          # weakest first
-    strong.sort(key=lambda x: x[1], reverse=True)  # strongest first
+    weak.sort(key=strength)
+    strong.sort(key=strength, reverse=True)
 
-    # One transfer per turn
-    weak_p, weak_s = weak[0]
-    strong_p, strong_s = strong[0]
+    made_order = False
+    for weak_planet in weak:
+        for strong_planet in strong:
+            needed = int(avg - strength(weak_planet))
+            available = int(strength(strong_planet) - avg)
 
-    needed = int(avg - weak_s) + 1
-    available = int(strong_s - avg)
+            if needed > 0 and available > needed:
+                issue_order(
+                    state,
+                    strong_planet.ID,
+                    weak_planet.ID,
+                    needed,
+                )
+                made_order = True
+                break
+        if made_order:
+            break
 
-    # keep a garrison on the strong planet too
-    available = min(available, max(0, strong_p.num_ships - 20))
-
-    if needed > 0 and available > 0:
-        send = min(needed, available)
-        return issue_order(state, strong_p.ID, weak_p.ID, int(send))
-
-    return False
+    return made_order
 
 
 def aggressive_attack(state):
     """Aggressively attack ALL enemy planets from ALL our planets."""
     my_planets = [p for p in state.my_planets() if p.num_ships > 10]
     enemy_planets = state.enemy_planets()
-    
+
     if not my_planets or not enemy_planets:
         return False
-    
+
     enemy_planets.sort(key=lambda p: p.num_ships)
-    
     made_order = False
+
     for my_planet in my_planets:
         for enemy in enemy_planets:
             distance = state.distance(my_planet.ID, enemy.ID)
             required = enemy.num_ships + distance * enemy.growth_rate + 1
-            
+
             if my_planet.num_ships > required + 5:
-                issue_order(state, my_planet.ID, enemy.ID, int(required))
-                my_planet = my_planet._replace(num_ships=my_planet.num_ships - required)
+                issue_order(
+                    state, my_planet.ID, enemy.ID, int(required)
+                )
+                my_planet = my_planet._replace(
+                    num_ships=my_planet.num_ships - required
+                )
                 made_order = True
                 break
-    
-    return made_order
 
+    return made_order
