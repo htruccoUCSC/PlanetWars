@@ -56,6 +56,6 @@ def if_enemy_planets_available(state):
     """Check if there are enemy planets to attack."""
     return any(state.enemy_planets())
 
-def not_too_many_fleets_sent(state, limit=3):
+def not_too_many_fleets_sent(state, limit=8): #imma change to 8. Used to be 3
     """Avoid spamming, and sending too many fleets."""
     return len(state.my_fleets()) < limit

@@ -79,8 +79,9 @@ def setup_behavior_tree():
     
     # Assemble tree - simpler is better, focus on essentials
     root.child_nodes = [
+        spread_sequence, #put it into here.
         defense_sequence,
-        spread_sequence,
+        #spread_sequence, im going to swap this with defense to prioritize spreading more
         attack_sequence,
         balance_sequence,
         fallback_sequence,

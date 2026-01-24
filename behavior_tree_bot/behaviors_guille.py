@@ -48,7 +48,7 @@ def spread_to_weakest_neutral_planet(state):
     for my_planet in my_planets[:5]:
         for neutral_planet in neutral_planets[:10]:
             required = neutral_planet.num_ships + 1
-            if my_planet.num_ships > required + 5:
+            if my_planet.num_ships > required + 1: #change 1
                 return issue_order(state, my_planet.ID, neutral_planet.ID, required)
 
     return False
@@ -162,7 +162,7 @@ def spread_strategically(state):
         for neutral in neutral_planets:
             required = neutral.num_ships + 1
             
-            if my_planet.num_ships > required + 10:
+            if my_planet.num_ships > required + 1: #change 1 
                 issue_order(state, my_planet.ID, neutral.ID, required)
                 my_planet = my_planet._replace(num_ships=my_planet.num_ships - required)
                 made_order = True
